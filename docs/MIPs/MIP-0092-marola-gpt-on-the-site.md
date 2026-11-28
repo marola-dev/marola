@@ -446,7 +446,7 @@ piabrota2; the golden set's off-corpus questions are refused, not answered.
 - **A separate vector database** (Qdrant, pgvector). A process and a port for a corpus that fits in
   memory; MIP-0055 §4.4 rejected pgvector already. Documented as the scale-out, not built.
 
-## 11. Open questions
+## 10. Open questions
 
 - **Is the model good enough to show publicly?** **Default:** v1 ships behind
   `MAROLA_CHAT_ENABLED=0`; Hoffmann reads 20 answers on the golden set and flips it. The flag is
