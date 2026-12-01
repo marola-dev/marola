@@ -7,7 +7,8 @@ workflow and skip the rest.
 A repo's own skills are plain `SKILL.md` files under its `.claude/skills/`, which OpenCode also
 discovers; plugins (marola-devkit, superpowers, skill-creator) are Claude Code only
 ([MIP-0013](../MIPs/MIP-0013-opencode-tryout.md)). A skill loads only in a session started in the
-repo that has it, so start the agent in the repo you are changing.
+repo that has it, so start the agent in the repo you are changing. An OpenCode session also writes
+its own commit trailer: the harness sets none, and its config schema has no key for one (MIP-0013).
 
 ## 1. Skills across the org
 
