@@ -99,7 +99,7 @@ submodule, branch from that repo's `origin/main`
 stack start MIP-NNNN <k> <slug>        # branch mip-nnnn/k-slug off the nearest lower task branch in this repo, else origin/main
 # red → green → refactor  (superpowers test-driven-development; systematic-debugging when green won't come)
 just quality                                       # the repo's gates (its AGENTS.md names them) + a live check whenever a data path changed (superpowers verification-before-completion: evidence, then the claim)
-git commit                                         # message ends with a Tested: trailer (AGENTS.md); the PR's Tested section comes from it
+git commit                                         # message ends with the two trailers, `Tested:` and the harness's co-author (AGENTS.md); the PR's Tested section comes from it
 just pr                                            # fills a missing Tested: and a task's Closes line (just trailer-fill), pushes, opens/updates the PR; stack pr's base logic on a mip-NNNN/k-* branch
 ```
 

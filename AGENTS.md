@@ -195,10 +195,12 @@ it does not replace this rule.
 
 ## Attribution (hard rule)
 
-- **Commits carry two trailers and nothing else:** `Tested:` and
-  `Co-Authored-By: Claude <noreply@anthropic.com>`. No session links, no "Generated with" banners,
-  no PR-body attribution; `.claude/settings.json` enforces this for Claude Code. Automation commits
-  carry them too (`pointer-sync.yml`).
+- **Commits carry two trailers and nothing else:** `Tested:` and one co-author trailer naming the
+  harness that made the commit — `Co-Authored-By: Claude <noreply@anthropic.com>` from Claude Code
+  and `Co-Authored-By: opencode <noreply@opencode.ai>` from OpenCode (MIP-0013). No session links,
+  no "Generated with" banners, no PR-body attribution. Claude Code writes its own from
+  `.claude/settings.json`; OpenCode has no such setting, so an OpenCode session writes the trailer
+  itself. Automation commits carry them too (`pointer-sync.yml`).
 - **English only in pull requests** (the owner, 3 November 2026). A PR title, a PR description and
   every commit message are in English, even when the request or a doc is in Portuguese. A doc that
   this repo keeps in two languages still changes in both files.

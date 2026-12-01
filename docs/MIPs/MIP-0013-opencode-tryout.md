@@ -288,9 +288,13 @@ improvement over prose), and the local model stays the default (no new paid path
 
 ## 11. Open questions
 
-1. **Attribution:** how was #919 resolved: is there a config key for the co-author trailer, does
+1. **Attribution:** ~~how was #919 resolved: is there a config key for the co-author trailer, does
    an `AGENTS.md` instruction now shape it, or is the `opencode-git-trailers` plugin needed to get
-   exactly one trailer with the required text?
+   exactly one trailer with the required text?~~ **Resolved 2026-12-01**, no live `opencode`
+   needed: `https://opencode.ai/config.json` (75 206 bytes) has no attribution or co-author key,
+   and `strings` over the `1.18.25` and `1.19.0` builds in the Nix store finds no `Co-Authored`
+   string. So nothing overrides an instruction and no plugin is needed: an OpenCode session writes
+   the trailer itself, and `AGENTS.md` names it (task 4).
 2. ~~**Message JSON schema**~~, **Resolved 2026-09-07**, live: a real `opencode run --model
    ollama/llama3.2 "..."` (opencode 1.18.25, task 1's `pkgs.opencode`) writes no
    `storage/message/*/msg_*.json` at all; everything lives in a SQLite database at
