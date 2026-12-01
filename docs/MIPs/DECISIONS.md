@@ -476,3 +476,10 @@ this file; `route why "<words>"` ranks these rows.
 | [MIP-0091](MIP-0091-marola-forecaster-architecture.md) | 9 | Accepted | alternative | A blend of the arms (rejected): A blend averages the errors of the arms and hides which arm is quoted (MIP-0083 §9, §5.11) |
 | [MIP-0091](MIP-0091-marola-forecaster-architecture.md) | 9 | Accepted | alternative | One bandit over every arm (rejected): This alternative discards the losses of fetched arms that marola observes in all cases (policy note §4.5.1) |
 | [MIP-0091](MIP-0091-marola-forecaster-architecture.md) | 9 | Accepted | alternative | Live epsilon-greedy (rejected): This alternative shows swimmers a forecast selected at random (R11) |
+| [MIP-0092](MIP-0092-marola-gpt-on-the-site.md) | 1 | Draft | summary | marola.dev gets an "ask marola" box. |
+| [MIP-0092](MIP-0092-marola-gpt-on-the-site.md) | 9 | Draft | alternative | Do nothing, keep the widget hidden (rejected): Zero risk, and the pieces stay unjoined |
+| [MIP-0092](MIP-0092-marola-gpt-on-the-site.md) | 9 | Draft | alternative | A Cloudflare Tunnel straight to the desktop (MIP-0033's shape) (rejected): A second public origin |
+| [MIP-0092](MIP-0092-marola-gpt-on-the-site.md) | 9 | Draft | alternative | Cloud Run + Vertex AI (#398, MIP-0057) (rejected): Real money and Phase 2 |
+| [MIP-0092](MIP-0092-marola-gpt-on-the-site.md) | 9 | Draft | alternative | A hosted API (OpenAI, Gemini) (rejected): Per-question cost, data leaves |
+| [MIP-0092](MIP-0092-marola-gpt-on-the-site.md) | 9 | Draft | alternative | A bigger model on the VPS (rejected): No GPU and little RAM |
+| [MIP-0092](MIP-0092-marola-gpt-on-the-site.md) | 9 | Draft | alternative | A separate vector database (Qdrant, pgvector) (rejected): A process and a port for a corpus that fits in memory |
