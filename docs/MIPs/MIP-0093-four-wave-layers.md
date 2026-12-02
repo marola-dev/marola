@@ -1,4 +1,4 @@
-# MIP-0093: Two wave forecast layers on marola.dev — ww3-gpu against NOAA GFS-Wave
+# MIP-0093: Four wave layers on marola.dev — ww3-gpu against NOAA GFS-Wave
 
 | | |
 |---|---|
@@ -7,7 +7,7 @@
 | **Created** | 2026-12-02 |
 | **Phase** | 3 (`docs/PHASES.md`) |
 | **Related** | MIP-0091 (its §5.5 contract gains a plotted field), MIP-0038 (the shown disagreement), MIP-0052 (wave compute), MIP-0005 (the precomputed site), h0ffmann/ww3-gpu, [ondaseventos.ufsc.br](https://ondaseventos.ufsc.br) |
-| **Effort** | L — four rail entries, one field artifact and a scorecard, and the daily owner-only job on piabrota3 |
+| **Effort** | L — four layers in two stages, one field artifact and a scorecard, and the daily owner-only job on piabrota3 |
 | **Gain** | `user value`: a wave field with a direction the visitor can read, instead of five interpolated numbers; `community/outreach`: marola's own WW3 run shown beside NOAA's, with its method public |
 | **Effort vs Gain** | `do next` once the `piabrota3` runner is registered; the layers ship against a fixture until the first real run |
 | **Depends on** | the `piabrota3` self-hosted runner, ww3-gpu producing a gated field, NOAA's public GFS-Wave products (no key) |
@@ -20,19 +20,20 @@
 |---|---|
 | **Manually reviewed** | `yes — Hoffmann, 2026-12-02` |
 | **Written by** | `Hoffmann, with opencode (DeepSeek V4.1 Flash)`, 2026-12-02 |
-| **Tasks** | `MIP-0093.tasks.md`, not written — the rows are §5.6 |
-| **Tests** | `WaveFieldTests`, `WaveTicksTests`, `WaveDiffTests`, and `front_check`'s layer assertions (§7) |
+| **Tasks** | `MIP-0093.tasks.md`, not written — the rows are §5.6, in two stages: the first two layers, then the other two |
+| **Tests** | `WaveFieldTests`, `WaveTicksTests`, `WaveDiffTests`, `WaveScoresTests`, and `front_check`'s layer assertions (§7) |
 | **Spec-kit** | `none` |
 | **Issues** | `not filed — the agent files one per §5.6 row` |
 
 ## 1. Summary
 
-marola.dev gains two forecast layers over the same sea and hour: **marola's own run** (ww3-gpu,
-structured GPU and unstructured Fortran) and **NOAA GFS-Wave**, each with significant height, peak
-period, direction and 10 m wind, enough for the map to draw a field, direction ticks and a hover
-explanation. A **third layer analyses the difference** between them, cell by cell and as a domain
-summary, without naming a winner. A daily job on the owner's `piabrota3` box produces both fields,
-with ww3-gpu in profile mode.
+marola.dev gains **four wave layers** over the same sea and hour, and the first two deploy before the
+other two. **Layers 1 and 2**: **marola's own run** (ww3-gpu, structured GPU and unstructured
+Fortran) and **NOAA GFS-Wave**, each with significant height, peak period, direction and 10 m wind,
+enough for the map to draw a field, direction ticks and a hover explanation. **Layers 3 and 4**:
+the **difference** between them, cell by cell and as a domain summary, and the **scores** layer that
+opens a per-lead scorecard — neither names a winner. A daily job on the owner's `piabrota3` box
+produces both fields, with ww3-gpu in profile mode.
 
 ## 2. Motivation
 
@@ -44,8 +45,10 @@ artifact between them and the two layers that draw it.
 
 ## 3. User-visible change
 
-Four entries beside the layer buttons, each with its logo, and on the map a coloured height field,
-short ticks along each crest (perpendicular to the wave's travel) and one popup per cell:
+Four layers beside the layer buttons, each with its logo. Layers 1 and 2 draw a coloured height
+field, the short ticks along each crest (perpendicular to the wave's travel) and one popup per cell;
+layer 3 draws the difference; layer 4 sits in the same rail but behaves as a button and opens the
+scorecard over the map. **Layers 1 and 2 deploy first; layers 3 and 4 follow in Stage B.**
 
 ```
 [marola] waves, ww3-gpu       run 2026-12-02 00Z · +24 h · structured 1/12°
@@ -56,7 +59,6 @@ short ticks along each crest (perpendicular to the wave's travel) and one popup 
 
 The fourth sits in the rail like the other three but behaves as a button: it opens a scorecard over
 the map and paints nothing.
-
 ```
 1,8 m · 9 s · from SE                     what this is ▸
 ww3-gpu's own WW3 run on the owner's GPU, same domain and hour as NOAA's.
@@ -118,7 +120,7 @@ screen:
 ```
 waves/<run_init>/<model>/<arm>/index.json
 waves/<run_init>/<model>/<arm>/step-000.json   (+03 h each)
-waves/<run_init>/scores.json
+waves/<run_init>/scores.json                   (Stage B)
 ```
 
 `index.json`: `schema`, `model` (`ww3-gpu` | `gfs-wave`), `arm`, `run_init`, `cycle`, `grid`,
@@ -139,8 +141,8 @@ two layers share points, and the file says which grid it is. Quantised to whole 
 `.github/workflows/waves.yml` in marola-site, `workflow_dispatch` plus a daily `schedule`, on
 `runs-on: [self-hosted, piabrota3]` with the owner-only gate copied from `site.yml`. It fetches
 `gsouth.0p25` for the cycle, runs ww3-gpu structured and unstructured on the same domain and hours,
-writes both directories, `scores.json` and `profile/<arm>.tsv`, and publishes to the `site-data`
-branch the site already reads (MIP-0005). ww3-gpu keeps its dispatch-only rule: only the site job gains a schedule,
+writes both directories and `profile/<arm>.tsv` in Stage A, adds `scores.json` in Stage B, and
+publishes to the `site-data` branch the site already reads (MIP-0005). ww3-gpu keeps its dispatch-only rule: only the site job gains a schedule,
 and the runner must be up for it.
 
 ### 5.3 The page
@@ -173,14 +175,21 @@ colour ramp are Elm.
 
 `Flow.elm`'s interpolated layer stays as it is; the new layers are a separate toggle pair.
 
-### 5.6 Tasks, in order
+### 5.6 Delivery in two stages
+
+**Stage A — layers 1 and 2, deployed first:**
 
 1. artifact + fixture, `front/` decoder and tests;
 2. the two layers, ticks, popup, i18n, `front_check`;
-3. the diff layer, its summary panel, `WaveDiffTests` and `front_check`'s third layer;
-4. the scores artifact and the scorecard button, `WaveScoresTests`;
-5. the GFS-Wave fetch and the ww3-gpu run in `waves.yml`, `just runner-join` for the label;
-6. profile TSV beside the fields, and the page's "profile" link.
+3. the GFS-Wave fetch and the ww3-gpu run in `waves.yml`, `just runner-join` for the label, and the
+   profile TSV beside the fields.
+
+Stage A is done when both fields draw from a real run and `just quality` is green.
+
+**Stage B — layers 3 and 4, later:**
+
+4. the diff layer, its summary panel, `WaveDiffTests` and `front_check`'s third layer;
+5. `scores.json` and the scorecard button, `WaveScoresTests`.
 
 ## 6. Scoring / safety impact
 
@@ -192,18 +201,24 @@ comparison score is shown until PNBOIA truth exists (MIP-0091).
 
 ## 7. Verification plan
 
+Stage A:
+
 - `WaveFieldTests`: index and step decode, structured and unstructured, units, an out-of-range file.
 - `WaveTicksTests`: bearing is `dir + 90°`, length and culling.
+- `front_check`: the page fetches both indexes, draws two wave sources, the toggle pair works, a bad
+  file leaves the other layer drawn, the popup carries both sources.
+- Live: one real cycle, the provider's `HTSGW` at three points against the artifact's values, and
+  the two `run_init` values equal. Done = layers 1 and 2 on the map from a real run, `just quality`
+  green, and the screenshot in the PR.
+
+Stage B:
+
 - `WaveDiffTests`: `Δdir` across the 360°→0° wrap, the 0,5 m direction floor, bias/MAE/RMSE/p95
   against a hand-computed pair, and the `agree`/`close`/`apart` thresholds at their edges.
 - `WaveScoresTests`: `scores.json` decodes, units, a missing file, a lead with no cells.
-- `front_check`: the page fetches both indexes, draws two wave sources, the toggle pair works, a bad
-  file leaves the other layer drawn, the popup carries both sources, the diff layer draws and its
-  summary reads, the fourth entry opens the scorecard and a second press or another layer closes it,
-  and one field missing means "one forecast missing" instead of a diff or a scorecard.
-- Live: one real cycle, the provider's `HTSGW` at three points against the artifact's values, and
-  the two `run_init` values equal. Done = both layers on the map from a real run, `just quality`
-  green, and the screenshot in the PR.
+- `front_check`: the diff layer draws and its summary reads, the fourth entry opens the scorecard, a
+  second press or another layer closes it, and one field missing means "one forecast missing"
+  instead of a diff or a scorecard.
 
 ## 8. Risks, limitations, and honest caveats
 
