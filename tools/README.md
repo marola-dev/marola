@@ -1,5 +1,7 @@
 # marola-tools
 
+<a href="../README.en.md#reading-time"><img src="https://img.shields.io/badge/reading%20time-~6%20min-1682D4" alt="reading time: ~6 min" /></a>
+
 The umbrella's repo tooling: one Scala 3 project in [`tools/`](.), one command per job. Every
 command runs as `scripts/marola-tools <command> [args]`, which sets `MAROLA_ROOT` and lets
 scala-cli compile on first use (`--help` lists them). CI runs the gates on every PR:
