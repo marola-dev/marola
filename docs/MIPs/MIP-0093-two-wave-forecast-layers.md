@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| **Status** | Draft |
+| **Status** | Accepted (2026-12-02) |
 | **Author** | Hoffmann |
 | **Created** | 2026-12-02 |
 | **Phase** | 3 (`docs/PHASES.md`) |
 | **Related** | MIP-0091 (its §5.5 contract gains a plotted field), MIP-0038 (the shown disagreement), MIP-0052 (wave compute), MIP-0005 (the precomputed site), h0ffmann/ww3-gpu, [ondaseventos.ufsc.br](https://ondaseventos.ufsc.br) |
-| **Effort** | L — two site layers, one field artifact, and a daily owner-only job on piabrota3 |
+| **Effort** | L — four rail entries, one field artifact and a scorecard, and the daily owner-only job on piabrota3 |
 | **Gain** | `user value`: a wave field with a direction the visitor can read, instead of five interpolated numbers; `community/outreach`: marola's own WW3 run shown beside NOAA's, with its method public |
 | **Effort vs Gain** | `do next` once the `piabrota3` runner is registered; the layers ship against a fixture until the first real run |
 | **Depends on** | the `piabrota3` self-hosted runner, ww3-gpu producing a gated field, NOAA's public GFS-Wave products (no key) |
@@ -18,19 +18,21 @@
 
 | | |
 |---|---|
-| **Manually reviewed** | `no` |
+| **Manually reviewed** | `yes — Hoffmann, 2026-12-02` |
 | **Written by** | `Hoffmann, with opencode (DeepSeek V4.1 Flash)`, 2026-12-02 |
 | **Tasks** | `MIP-0093.tasks.md`, not written — the rows are §5.6 |
-| **Tests** | `WaveFieldTests`, `WaveTicksTests`, and `front_check`'s two-layer assertions (§7) |
+| **Tests** | `WaveFieldTests`, `WaveTicksTests`, `WaveDiffTests`, and `front_check`'s layer assertions (§7) |
 | **Spec-kit** | `none` |
-| **Issues** | `not filed — Draft` |
+| **Issues** | `not filed — the agent files one per §5.6 row` |
 
 ## 1. Summary
 
 marola.dev gains two forecast layers over the same sea and hour: **marola's own run** (ww3-gpu,
 structured GPU and unstructured Fortran) and **NOAA GFS-Wave**, each with significant height, peak
 period, direction and 10 m wind, enough for the map to draw a field, direction ticks and a hover
-explanation. A daily job on the owner's `piabrota3` box produces both, with ww3-gpu in profile mode.
+explanation. A **third layer analyses the difference** between them, cell by cell and as a domain
+summary, without naming a winner. A daily job on the owner's `piabrota3` box produces both fields,
+with ww3-gpu in profile mode.
 
 ## 2. Motivation
 
@@ -42,19 +44,39 @@ artifact between them and the two layers that draw it.
 
 ## 3. User-visible change
 
-Two entries beside the layer buttons, each with its logo, and on the map a coloured height field,
+Four entries beside the layer buttons, each with its logo, and on the map a coloured height field,
 short ticks along each crest (perpendicular to the wave's travel) and one popup per cell:
 
 ```
 [marola] waves, ww3-gpu       run 2026-12-02 00Z · +24 h · structured 1/12°
 [NOAA]   waves, GFS-Wave      run 2026-12-02 00Z · +24 h · gsouth 0.25°
+[≈]      waves, difference    ww3-gpu − GFS-Wave · +24 h
+[≡]      waves, scores        ww3-gpu vs GFS-Wave
 ```
+
+The fourth sits in the rail like the other three but behaves as a button: it opens a scorecard over
+the map and paints nothing.
 
 ```
 1,8 m · 9 s · from SE                     what this is ▸
 ww3-gpu's own WW3 run on the owner's GPU, same domain and hour as NOAA's.
 Both are WW3: differences are the grid and the wind, not one model being right.
 Source: h0ffmann/ww3-gpu README, NOAA GFS-Wave .idx (checked 2026-12-02).
+```
+
+```
+1,8 m vs 1,5 m → +0,3 m · 9 s vs 11 s → −2 s · SE vs SE, 4° apart
+bias +0,12 m · RMSE 0,31 m · p95 0,58 m · 78 % of cells within 0,2 m
+A difference is not a score: no buoy truth is attached yet (MIP-0091).
+```
+
+```
+wave scores · ww3-gpu vs GFS-Wave · run 2026-12-02 00Z
+lead     bias     MAE    RMSE     p95    within 0,2 m   |Δdir|
++03 h   +0,02   +0,18   +0,24    0,41   86 %           6°
++24 h   +0,12   +0,24   +0,31    0,58   78 %           9°
++72 h   +0,19   +0,33   +0,44    0,81   64 %           14°
+A difference is not a score: no buoy truth is attached yet (MIP-0091).
 ```
 
 ## 4. Data sources and dependencies reviewed
@@ -96,12 +118,16 @@ screen:
 ```
 waves/<run_init>/<model>/<arm>/index.json
 waves/<run_init>/<model>/<arm>/step-000.json   (+03 h each)
+waves/<run_init>/scores.json
 ```
 
 `index.json`: `schema`, `model` (`ww3-gpu` | `gfs-wave`), `arm`, `run_init`, `cycle`, `grid`,
 `steps` (valid time, file), `source` (URL or commit), `licence`, `note`.
 `step-NNN.json`: `valid_time`, `grid`, and flat arrays `hs_cm`, `tp_s`, `dir_deg` (direction the
 waves come **from**), `u10_cms`, `v10_cms`.
+`scores.json`: one row per lead — `valid_time`, `bias_cm`, `mae_cm`, `rmse_cm`, `p95_cm`,
+`within_20cm`, `mean_abs_dir_deg`, `cells`, `direction_floor_cm` — written by the producer, because
+the page cannot fetch every step to score them.
 
 `grid` is `{type:"structured", lon0, lat0, dx, dy, nx, ny}` with row-major arrays, or
 `{type:"unstructured", lat:[…], lon:[…]}`. The provider is sampled onto the ww3-gpu grid, so the
@@ -113,21 +139,35 @@ two layers share points, and the file says which grid it is. Quantised to whole 
 `.github/workflows/waves.yml` in marola-site, `workflow_dispatch` plus a daily `schedule`, on
 `runs-on: [self-hosted, piabrota3]` with the owner-only gate copied from `site.yml`. It fetches
 `gsouth.0p25` for the cycle, runs ww3-gpu structured and unstructured on the same domain and hours,
-writes both directories plus `profile/<arm>.tsv`, and publishes to the `site-data` branch the site
-already reads (MIP-0005). ww3-gpu keeps its dispatch-only rule: only the site job gains a schedule,
+writes both directories, `scores.json` and `profile/<arm>.tsv`, and publishes to the `site-data`
+branch the site already reads (MIP-0005). ww3-gpu keeps its dispatch-only rule: only the site job gains a schedule,
 and the runner must be up for it.
 
 ### 5.3 The page
 
 `front/src/WaveField.elm` (decoder + units), `front/src/WaveLayer.elm` (the two sources, ticks,
-popup), `front/js/wave_grid_ffi.mjs` (source and line layers), plus `Wire`, `Effect`, `Msg`,
-`Update`, `Model`, `Config` (reuse `waveRamp`) and i18n keys. Ticks are a short segment centred on
-the cell, perpendicular to the travel direction (`dir + 90°`), 0.6 of the cell diagonal, drawn every
-Nth cell and culled by zoom. The hover text is curated with a source, never generated.
+popup), `front/src/WaveDiff.elm` (the third layer and its summary), `front/js/wave_grid_ffi.mjs`
+(sources and line layers; the diff texture reuses the flow layer's canvas/ramp machinery), plus
+`Wire`, `Effect`, `Msg`, `Update`, `Model`, `Config` (reuse `waveRamp`) and i18n keys. Ticks are a
+short segment centred on the cell, perpendicular to the travel direction (`dir + 90°`), 0.6 of the
+cell diagonal, drawn every Nth cell and culled by zoom. The hover text is curated with a source,
+never generated.
+
+The diff layer is computed in Elm from the two decoded fields, with no third artifact: per cell
+`Δhs = marola − NOAA` in cm, `Δtp` in s and the circular `Δdir`; cells are classed `agree`
+(`|Δhs| ≤ 0,2 m`), `close` (`≤ 0,5 m`) or `apart`, drawn on a diverging ramp centred at zero. Per
+step it also reports bias, MAE, RMSE, p95 of `|Δhs|`, the share of cells within 0,2 m, and `|Δdir|`
+only where both heights are at least 0,5 m, because direction on flat water is noise.
+
+The fourth rail entry is a toggle: `front/src/WaveScores.elm` decodes `scores.json` and opens the
+scorecard over the map; a second press, another layer, or Escape closes it. It paints nothing and
+recomputes nothing — the numbers are the producer's — and it follows the rail's `aria-pressed`
+convention.
 
 ### 5.4 Determinism and the LLM
 
-None of it goes through an LLM: decode, projection, tick geometry and colour ramp are Elm.
+None of it goes through an LLM: decode, projection, tick geometry, the diff arithmetic and the
+colour ramp are Elm.
 
 ### 5.5 What is not changed
 
@@ -137,20 +177,30 @@ None of it goes through an LLM: decode, projection, tick geometry and colour ram
 
 1. artifact + fixture, `front/` decoder and tests;
 2. the two layers, ticks, popup, i18n, `front_check`;
-3. the GFS-Wave fetch and the ww3-gpu run in `waves.yml`, `just runner-join` for the label;
-4. profile TSV beside the fields, and the page's "profile" link.
+3. the diff layer, its summary panel, `WaveDiffTests` and `front_check`'s third layer;
+4. the scores artifact and the scorecard button, `WaveScoresTests`;
+5. the GFS-Wave fetch and the ww3-gpu run in `waves.yml`, `just runner-join` for the label;
+6. profile TSV beside the fields, and the page's "profile" link.
 
 ## 6. Scoring / safety impact
 
 None: display only. `Swimability` and every note stay as they are, and the popup says a forecast is
-not a swimming advisory. No comparison score is shown until PNBOIA truth exists (MIP-0091).
+not a swimming advisory. The diff layer reports bias, RMSE and the agree share, but no verdict: it
+colours a difference, never a winner, and compares direction only above both heights' 0,5 m floor.
+The scorecard is the same numbers per lead, labelled *agreement*, never the swim score. No
+comparison score is shown until PNBOIA truth exists (MIP-0091).
 
 ## 7. Verification plan
 
 - `WaveFieldTests`: index and step decode, structured and unstructured, units, an out-of-range file.
 - `WaveTicksTests`: bearing is `dir + 90°`, length and culling.
+- `WaveDiffTests`: `Δdir` across the 360°→0° wrap, the 0,5 m direction floor, bias/MAE/RMSE/p95
+  against a hand-computed pair, and the `agree`/`close`/`apart` thresholds at their edges.
+- `WaveScoresTests`: `scores.json` decodes, units, a missing file, a lead with no cells.
 - `front_check`: the page fetches both indexes, draws two wave sources, the toggle pair works, a bad
-  file leaves the other layer drawn, the popup carries both sources.
+  file leaves the other layer drawn, the popup carries both sources, the diff layer draws and its
+  summary reads, the fourth entry opens the scorecard and a second press or another layer closes it,
+  and one field missing means "one forecast missing" instead of a diff or a scorecard.
 - Live: one real cycle, the provider's `HTSGW` at three points against the artifact's values, and
   the two `run_init` values equal. Done = both layers on the map from a real run, `just quality`
   green, and the screenshot in the PR.
@@ -164,6 +214,11 @@ not a swimming advisory. No comparison score is shown until PNBOIA truth exists 
 - **Uptime.** A daily schedule needs piabrota3 always on; today `site.yml` is manual-only for that
   reason.
 - **Cost.** Profiling multiplies the Fortran run's wall time; the GPU half stays unprofiled.
+- **False precision.** The diff inherits both files' quantisation (cm, s, degrees) and the
+  provider's interpolation onto the ww3-gpu grid, so it shows tenths of a metre and a share, never a
+  "skill" percentage.
+- **A scorecard invites a winner.** Bias and RMSE over a difference are agreement numbers; without
+  buoy truth they say nothing about which forecast is closer to the sea, and the panel says so.
 - **Licence and marks.** NOAA data is public; its logo is not free to imply endorsement, so v1 uses
   a text badge and a neutral mark.
 
@@ -175,6 +230,10 @@ not a swimming advisory. No comparison score is shown until PNBOIA truth exists 
   forecast.
 - **GFS-Wave alone**: no marola model, so half the feature disappears.
 - **ww3-gpu alone**: no independent reference.
+- **A precomputed diff artifact**: the same numbers as Elm arithmetic, plus a file per step and a
+  producer step to keep in sync; the two fields are already on the page.
+- **Scoring every step in the browser**: 24 files at ~250 KB each to fill one table; the producer
+  already holds both fields, so it writes `scores.json` instead.
 - **Do nothing**: the wave layer stays five interpolated numbers.
 
 ## 11. Open questions
@@ -185,6 +244,10 @@ not a swimming advisory. No comparison score is shown until PNBOIA truth exists 
   lands.
 - **The logos.** **Default:** a text badge with a neutral mark until the owner approves artwork.
 - **The comparison wording.** **Default:** "same hour, two forecasts", no winner.
+- **The diff's bands and floor.** **Default:** agree at 0,2 m, apart above 0,5 m, direction compared
+  above 0,5 m; the owner moves them after a week of real runs if the map reads wrong.
+- **Where the scorecard's numbers come from.** **Default:** the producer's `scores.json`; the browser
+  never fetches every step to score them.
 
 ## Appendix
 

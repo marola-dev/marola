@@ -476,9 +476,11 @@ this file; `route why "<words>"` ranks these rows.
 | [MIP-0091](MIP-0091-marola-forecaster-architecture.md) | 9 | Accepted | alternative | A blend of the arms (rejected): A blend averages the errors of the arms and hides which arm is quoted (MIP-0083 §9, §5.11) |
 | [MIP-0091](MIP-0091-marola-forecaster-architecture.md) | 9 | Accepted | alternative | One bandit over every arm (rejected): This alternative discards the losses of fetched arms that marola observes in all cases (policy note §4.5.1) |
 | [MIP-0091](MIP-0091-marola-forecaster-architecture.md) | 9 | Accepted | alternative | Live epsilon-greedy (rejected): This alternative shows swimmers a forecast selected at random (R11) |
-| [MIP-0093](MIP-0093-two-wave-forecast-layers.md) | 1 | Draft | summary | marola.dev gains two forecast layers over the same sea and hour: marola's own run (ww3-gpu, structured GPU and unstructured Fortran) and NOAA GFS-Wave, each with significant height, peak period, direction and 10 m wind, enough for the map to draw a field, direction ticks and a hover explanation. |
-| [MIP-0093](MIP-0093-two-wave-forecast-layers.md) | 9 | Draft | alternative | Open-Meteo Marine (already in the boards) (rejected): an aggregation at a point |
-| [MIP-0093](MIP-0093-two-wave-forecast-layers.md) | 9 | Draft | alternative | WAM/ERA5 on Copernicus (rejected): reanalysis, best for hindcast skill |
-| [MIP-0093](MIP-0093-two-wave-forecast-layers.md) | 9 | Draft | alternative | GFS-Wave alone (rejected): no marola model |
-| [MIP-0093](MIP-0093-two-wave-forecast-layers.md) | 9 | Draft | alternative | ww3-gpu alone (rejected): no independent reference |
-| [MIP-0093](MIP-0093-two-wave-forecast-layers.md) | 9 | Draft | alternative | Do nothing (rejected): the wave layer stays five interpolated numbers |
+| [MIP-0093](MIP-0093-two-wave-forecast-layers.md) | 1 | Accepted | summary | marola.dev gains two forecast layers over the same sea and hour: marola's own run (ww3-gpu, structured GPU and unstructured Fortran) and NOAA GFS-Wave, each with significant height, peak period, direction and 10 m wind, enough for the map to draw a field, direction ticks and a hover explanation. |
+| [MIP-0093](MIP-0093-two-wave-forecast-layers.md) | 9 | Accepted | alternative | Open-Meteo Marine (already in the boards) (rejected): an aggregation at a point |
+| [MIP-0093](MIP-0093-two-wave-forecast-layers.md) | 9 | Accepted | alternative | WAM/ERA5 on Copernicus (rejected): reanalysis, best for hindcast skill |
+| [MIP-0093](MIP-0093-two-wave-forecast-layers.md) | 9 | Accepted | alternative | GFS-Wave alone (rejected): no marola model |
+| [MIP-0093](MIP-0093-two-wave-forecast-layers.md) | 9 | Accepted | alternative | ww3-gpu alone (rejected): no independent reference |
+| [MIP-0093](MIP-0093-two-wave-forecast-layers.md) | 9 | Accepted | alternative | A precomputed diff artifact (rejected): the same numbers as Elm arithmetic |
+| [MIP-0093](MIP-0093-two-wave-forecast-layers.md) | 9 | Accepted | alternative | Scoring every step in the browser (rejected): 24 files at ~250 KB each to fill one table |
+| [MIP-0093](MIP-0093-two-wave-forecast-layers.md) | 9 | Accepted | alternative | Do nothing (rejected): the wave layer stays five interpolated numbers |
