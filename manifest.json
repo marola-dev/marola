@@ -1,0 +1,12 @@
+{
+ "schema": 1,
+ "files": {
+  "build.json": 1016,
+  "decisions.json": 133699,
+  "doc_code.json": 1258627,
+  "graph.json": 2357909,
+  "meaning.json": 479356,
+  "routing-digest.md": 42377,
+  "wiring.json": 8494
+ }
+}
