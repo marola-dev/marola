@@ -114,7 +114,8 @@ A arquitetura tem três saltos e três fronteiras. A Tabela 1 mostra o caminho.
 | 3 | aplicativo, piabrota3 | Ollama, piabrota3 | `127.0.0.1` |
 
 O navegador nunca chama a máquina do modelo. O servidor do site é a única superfície pública. O
-servidor do site e o aplicativo são as duas únicas peças que guardam o token. A máquina do modelo não tem porta aberta na internet.
+servidor do site é o único cliente que guarda o token: a página web nunca o recebe. O aplicativo lê o
+mesmo segredo apenas para conferi-lo. A máquina do modelo não tem porta aberta na internet.
 
 **O servidor do site.** A rota `POST /api/chat` recebe um objeto JSON com a pergunta e o idioma (`lang`) e repassa os dois
 ao aplicativo. A

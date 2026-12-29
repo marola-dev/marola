@@ -166,7 +166,8 @@ visitor ──https──▶ marola.dev /api/chat        (Haskell server, piabro
 ```
 
 The browser never calls the model host. The site server is the only public surface, and the site
-server and the app are the only two that hold the token. Local development replaces piabrota2 and piabrota3 with
+server is the only client that holds the token: the web page never receives it. The app reads the
+same secret only to check it. Local development replaces piabrota2 and piabrota3 with
 `localhost` and changes nothing else.
 
 ### 5.2 The public route (`marola-site`)
@@ -249,7 +250,7 @@ Three layers, each of which must hold on its own:
 | Layer | Control | What it actually stops |
 |---|---|---|
 | Network | Ollama and the app bind the tailnet address; the host firewall drops 11434 and 8787 on every other interface; the tailnet ACL allows `tag:marola-site` → `tag:marola-gpt` on those two ports and nothing else | any machine that is not piabrota2, including other tailnet nodes |
-| Application | the app requires `Authorization: Bearer <token>` from a root-owned, `0600` credential file (`LoadCredential` on NixOS); the site and the app each read a copy, and nothing else does | a process on piabrota2 that is not the site server |
+| Application | the app requires `Authorization: Bearer <token>` from a root-owned, `0600` credential file (`LoadCredential` on NixOS); only the site server sends it; the app reads it only to check it, and the web page never receives it | a process on piabrota2 that is not the site server |
 | Browser | `OLLAMA_ORIGINS=https://marola.dev,https://marola.piabrota.art,http://localhost:*`; the site's `Origin` check | a page on another origin that somehow reaches the port |
 
 **CORS is not authentication.** `OLLAMA_ORIGINS` is the weakest of the three and is documented as
