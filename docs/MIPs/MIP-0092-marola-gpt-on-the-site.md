@@ -7,7 +7,7 @@
 | **Created** | 2026-11-28 |
 | **Phase** | Phase 3 (`docs/PHASES.md`): a serving feature of the site that is already deployed. No cloud resource, no spend, and nothing here moves Phase 1 (the Telegram bot), which stays unbuilt |
 | **Related** | MIP-0033 §5.2 (the chat server and the widget this replaces), MIP-0055 (the vector store behind `KnowledgeStore`), MIP-0039 (the deterministic fact guard), MIP-0022 (the safety footer), MIP-0054 (Portuguese first), marola-ml [ADR 0004](https://github.com/marola-dev/marola-ml/blob/main/docs/adr/0004-marola-gpt-sobre-tucano.md), [#398](https://github.com/marola-dev/marola/issues/398) (a Q&A bot over a vector index), [#354](https://github.com/marola-dev/marola/issues/354) (the RAG store) |
-| **Effort** | L — a proxy route, session and turn tables, a guard and a limit in the site server; an Ollama model built from a Hugging Face GGUF; a systemd unit on piabrota3 today and a `piabrota/nix-os` module later; the paper beside this MIP |
+| **Effort** | L — a proxy route, session and turn tables and request limits in the site server; a guard in the app; an Ollama model built from a Hugging Face GGUF; a systemd unit on piabrota3 today and a `piabrota/nix-os` module later; the paper beside this MIP |
 | **Gain** | `user value` — a visitor asks a question about the sea and gets a short answer with the documents it came from; `community/outreach` — marola's own model, in Portuguese, answering on marola's own site; `cost/ops` — $0 per token, no cloud account, and the machine is already owned |
 | **Effort vs Gain** | `do next` for the cited, retrieval-gated v1 (§5); `park` any version where the model answers without a retrieved passage |
 | **Depends on** | A published GGUF release of marola-gpt 0.1.0 on Hugging Face (not published: today the repo holds only the 0.0.1 nanoGPT files), piabrota2 and piabrota3 on one tailnet, and MIP-0055 for retrieval quality. None of these blocks building and testing the path locally |
@@ -21,7 +21,7 @@
 | **Manually reviewed** | `no` |
 | **Written by** | Matheus Hoffmann, with OpenCode (DeepSeek V4.1 Flash) |
 | **Tasks** | not yet — after acceptance, one row per stage of §5.11 |
-| **Tests** | `ChatSpec`, `ChatStoreSpec`, `ChatGuardSpec` in marola-site; `ChatServerSpec` additions in marola-app; the widget flow and the live checks of §7 |
+| **Tests** | `ChatSpec`, `ChatStoreSpec` in marola-site; `ChatGuardSpec` and `ChatServerSpec` additions in marola-app; the widget flow and the live checks of §7 |
 | **Spec-kit** | none |
 | **Issues** | not filed — Draft |
 
@@ -165,8 +165,9 @@ visitor ──https──▶ marola.dev /api/chat        (Haskell server, piabro
                    ollama (marola-gpt Q4_K_M + nomic-embed-text)   piabrota3, tailnet only
 ```
 
-The browser never calls the model host. The site server is the only public surface, and the app is
-the only thing that holds the token. Local development replaces piabrota2 and piabrota3 with
+The browser never calls the model host. The site server is the only public surface, and the site
+server is the only client that holds the token: the web page never receives it. The app reads the
+same secret only to check it. Local development replaces piabrota2 and piabrota3 with
 `localhost` and changes nothing else.
 
 ### 5.2 The public route (`marola-site`)
@@ -177,14 +178,31 @@ the only thing that holds the token. Local development replaces piabrota2 and pi
 - `Origin`/`Host` checked as the contact form already does; an origin outside the allowlist gets
   `403` before the body is read. The allowlist is `https://marola.dev`,
   `https://marola.piabrota.art` and `http://localhost:<port>` in dev.
-- Body ≤ 1 MB by the existing guard, question ≤ 500 characters after trimming, one question per
+- Body ≤ 4 KB on this route (tighter than the existing 1 MB guard), question ≤ 500 characters after trimming, one question per
   request.
-- One in-flight request per session: a second tab shares the `__Host-msess` cookie, so ten tabs still
+- Request limits (below), with their own counters, separate from those of the contact form and the
+  login.
+- One in-flight request per visitor and session: a second tab shares the `__Host-msess` cookie, so ten tabs still
   make one stream. A second concurrent request gets `429` with `Retry-After`.
-- The upstream call has a 20 s connect/read budget; a timeout is `504`, an unreachable app is `503`
+- The request carries `lang` through to the app. The upstream call has a 20 s connect/read budget; a timeout is `504`, an unreachable app is `503`
   and the widget hides itself on the next health check.
 - The response is `{"answer", "sources": [{"title","url"}], "model", "request_id"}`. `sources` is
   built by the server from the retrieval result, **never parsed from the model's text**.
+
+| Limit | Default |
+|---|---|
+| Questions per visitor (client address) | 6 per 10 minutes, 30 per day |
+| Questions in total | 10 per minute, 200 per day |
+| Simultaneous | 1 per visitor; 1 being answered and 3 waiting in total |
+| Question length | 500 characters |
+| Request body | 4 KB |
+| Answer length | 220 tokens (`num_predict`, §5.4) |
+| Timeout | app 18 s, site 20 s |
+
+Over a rate or simultaneity limit of the visitor, or a total rate limit, the answer is `429` with
+`Retry-After`; a full queue is `503` with `Retry-After`. These are starting values for one small
+server, not a formal standard, and are set in the site's config. The counters are in memory, as in
+`Marola.Server.RateLimit`, so a restart resets them.
 
 ### 5.3 The model service (`marola-app`, on piabrota3)
 
@@ -194,6 +212,10 @@ the safety footer and already exposes `/health` and `/ask`. Changes:
 - `MAROLA_LOCAL_LLM_MODEL=marola-gpt`, `MAROLA_LOCAL_LLM_BASE_URL=http://127.0.0.1:11434/v1`.
 - `MAROLA_CHAT_TOKEN_FILE` (new): the bearer token the site must present. Unset, the server keeps
   MIP-0033's behaviour (no auth, localhost only) so the local recipe still works.
+- `/ask` takes `{"question", "lang"}` and returns each source as `{"title", "url"}`, the same names
+  as §5.2.
+- The model call times out after 18 s, before the site's 20 s.
+- The numeric and URL guard of §5.10 runs here, because only the app has the passage text.
 - `MAROLA_CHAT_BIND` (new): `127.0.0.1` by default; `100.x.y.z` on piabrota3.
 - `MAROLA_ASK_MIN_SCORE` must actually apply (marola-dev/marola-app#42): below it, the app answers
   the refusal, not the model.
@@ -228,7 +250,7 @@ Three layers, each of which must hold on its own:
 | Layer | Control | What it actually stops |
 |---|---|---|
 | Network | Ollama and the app bind the tailnet address; the host firewall drops 11434 and 8787 on every other interface; the tailnet ACL allows `tag:marola-site` → `tag:marola-gpt` on those two ports and nothing else | any machine that is not piabrota2, including other tailnet nodes |
-| Application | the app requires `Authorization: Bearer <token>` from a root-owned, `0600` credential file (`LoadCredential` on NixOS); the site holds the only copy | a process on piabrota2 that is not the site server |
+| Application | the app requires `Authorization: Bearer <token>` from a root-owned, `0600` credential file (`LoadCredential` on NixOS); only the site server sends it; the app reads it only to check it, and the web page never receives it | a process on piabrota2 that is not the site server |
 | Browser | `OLLAMA_ORIGINS=https://marola.dev,https://marola.piabrota.art,http://localhost:*`; the site's `Origin` check | a page on another origin that somehow reaches the port |
 
 **CORS is not authentication.** `OLLAMA_ORIGINS` is the weakest of the three and is documented as
@@ -348,11 +370,12 @@ then the app with `MAROLA_CHAT_BIND=127.0.0.1`. `--no-pull` skips the network st
 | the session id, the cookie, the limits and the log | the prose of the answer, and only it |
 | the retrieval query, the threshold, the four passages, the source list | nothing about which passage is relevant |
 | the refusal when no passage passes the threshold | nothing about whether to answer |
-| the numeric guard: a digit sequence in the answer that is not in the passages is rejected | nothing about thresholds or units |
+| the numeric guard, in the app: a digit sequence in the answer that is not in the passages is rejected | nothing about thresholds or units |
 | the emergency footer when a passage has `safety = true` (MIP-0022) | nothing about safety |
 | the language of the answer | the wording inside that language |
 
-The numeric guard is lexical (MIP-0039's idea, not its full implementation): it rejects an answer
+The guard runs in the app: the site receives only titles and URLs, so it cannot check the answer
+against the passages. The numeric guard is lexical (MIP-0039's idea, not its full implementation): it rejects an answer
 that introduces a number absent from the retrieved text, except the emergency numbers the footer
 adds. It is deliberately blunt; a false rejection costs one retry, a false acceptance can cost a
 swim.
@@ -362,8 +385,8 @@ swim.
 | Stage | What lands | Gate |
 |---|---|---|
 | 0 | a GGUF release of marola-gpt 0.1.0 on the Hub (`merge_export.py`, `marola-gpt-publish.yml`) | the marola-ml benchmark gate passes; the model card names the corpus version |
-| 1 | `just serve-chat-local`; the app's token, bind and `min_score` fixes; `ChatServerSpec` | the app answers a corpus question and refuses an off-corpus one, locally |
-| 2 | the site's `/api/chat`, session and turn tables, limits, guard, health; `ChatSpec`, `ChatStoreSpec`, `ChatGuardSpec` | the site answers through the tailnet; every request is a row; the limits return 429 |
+| 1 | `just serve-chat-local`; the app's token, bind, `lang`, `url`, timeout and `min_score` fixes and the guard; `ChatServerSpec`, `ChatGuardSpec` | the app answers a corpus question and refuses an off-corpus one, locally |
+| 2 | the site's `/api/chat`, session and turn tables, limits, health; `ChatSpec`, `ChatStoreSpec` | the site answers through the tailnet; every request is a row; the limits return 429 |
 | 3 | the widget in the Elm page and the legacy page; i18n copy; the privacy notice | before/after screenshots, pt-BR and en, desktop and phone |
 | 4 | piabrota3's unit, the ACL, `OLLAMA_ORIGINS`, the firewall check | an off-tailnet port scan finds nothing; another tailnet node is refused |
 | 5 | the migration to `piabrota/nix-os` (`marola-gpt.nix`) | `nixos-rebuild` on the host serves the same answers; the site's `marola-site.nix` points at it |
@@ -383,13 +406,14 @@ threshold. Three new rules apply to the box itself:
 Named tests:
 
 - `ChatSpec` (marola-site): origin allowlist (403), body size, question length, one in-flight per
-  session (429), upstream 503/504, response shape, `sources` never parsed from the model.
+  visitor (429), each limit of §5.2 (429 with `Retry-After`, 503 on a full queue), upstream 503/504, response shape, `sources` never parsed from the model.
 - `ChatStoreSpec`: session created on first question, one row per turn, IP hash changes with the
   monthly salt, `chat-prune` deletes at 90 days and keeps aggregates.
-- `ChatGuardSpec`: a digit absent from the passages is rejected; a URL absent from the passages is
+- `ChatGuardSpec` (marola-app): a digit absent from the passages is rejected; a URL absent from the passages is
   rejected; the footer appears for a `safety` passage.
 - `ChatServerSpec` (marola-app): `min_score` applies (marola-dev/marola-app#42), the token is
-  required when the file is set, the bind address is honoured.
+  required when the file is set, the bind address is honoured, `lang` is
+  accepted, sources carry `url`, and a slow model is cut off at 18 s.
 - Widget: the `webapp-testing` flow — hidden when health fails, sources rendered, 429 copy, both
   languages.
 
