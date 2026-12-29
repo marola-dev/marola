@@ -22,7 +22,7 @@ geometry:
   - right=28mm
 keywords: [marola, marolaGPT, recuperação aumentada por geração, Ollama, Hugging Face, linguagem controlada, segurança]
 abstract: |
-  O marola.dev ganha uma caixa de respostas. O visitante escreve uma pergunta sobre o mar, a praia ou a água. A resposta é um parágrafo curto, no idioma da página, seguido dos títulos e dos endereços dos documentos do corpus que a fundamentam. O modelo é o marola-gpt, um adaptador LoRA sobre o Tucano-2b4 publicado no Hugging Face e servido pelo Ollama na máquina do mantenedor. O servidor do site é a única porta pública. Ele controla a sessão, os limites, o registro e a recusa. A versão 1 responde apenas a partir do corpus curado, nunca a partir da memória do modelo, e nunca dá orientação de segurança. Este documento descreve a arquitetura, a camada de recuperação, os controles de abuso, a implantação e os critérios de aceite. A proposta correspondente é o MIP-0092.
+  O marola.dev ganha uma caixa de respostas. O visitante escreve uma pergunta sobre o mar, a praia ou a água. A resposta é um parágrafo curto, no idioma da página, seguido dos títulos e dos endereços dos documentos do corpus que a fundamentam. O modelo é o marola-gpt, um adaptador LoRA publicado no Hugging Face e servido pelo Ollama na máquina do mantenedor. O servidor do site é a única porta pública. Ele controla a sessão, os limites, o registro e a recusa. A versão 1 responde apenas a partir do corpus curado, nunca a partir da memória do modelo, e nunca dá orientação de segurança. Este documento descreve a arquitetura, a camada de recuperação, os controles de abuso, a implantação e os critérios de aceite. A proposta correspondente é o MIP-0092.
 ---
 
 # Introdução
@@ -38,7 +38,9 @@ explica o vocabulário e aponta para o cartão quando a pergunta é sobre o mar 
 
 A caixa usa o modelo do próprio projeto. O marola-ml treina o marola-gpt, um adaptador LoRA sobre o
 Tucano-2b4, um modelo aberto de 2,44 bilhões de parâmetros treinado em português do Brasil
-[@marolaML]. O modelo é publicado no Hugging Face e servido pelo Ollama na máquina do mantenedor,
+[@marolaML]. Em 28 de dezembro de 2026, o Hugging Face já mostrava a versão 0.3.0, um adaptador sobre
+um modelo de 30 bilhões (Muse Glimmer 1.5), ainda sem GGUF. Esse modelo é grande demais para o
+plano original. A escolha do modelo e da máquina está em aberto. O modelo é publicado no Hugging Face e servido pelo Ollama na máquina do mantenedor,
 chamada piabrota3. O tráfego público entra pelo servidor do site, em piabrota2, e chega à máquina do
 modelo por uma rede privada.
 
@@ -114,9 +116,10 @@ A arquitetura tem três saltos e três fronteiras. A Tabela 1 mostra o caminho.
 | 3 | aplicativo, piabrota3 | Ollama, piabrota3 | `127.0.0.1` |
 
 O navegador nunca chama a máquina do modelo. O servidor do site é a única superfície pública. O
-aplicativo é a única peça que guarda o token. A máquina do modelo não tem porta aberta na internet.
+servidor do site e o aplicativo são as duas únicas peças que guardam o token. A máquina do modelo não tem porta aberta na internet.
 
-**O servidor do site.** A rota `POST /api/chat` recebe um objeto JSON com a pergunta e o idioma. A
+**O servidor do site.** A rota `POST /api/chat` recebe um objeto JSON com a pergunta e o idioma (`lang`) e repassa os dois
+ao aplicativo. A
 rota responde com a resposta, a lista de fontes, o nome do modelo e o identificador do pedido. A
 lista de fontes vem do resultado da recuperação. O servidor não lê a lista de fontes do texto do
 modelo.
@@ -130,7 +133,8 @@ ser lido.
 variável `MAROLA_CHAT_BIND` fixa o endereço de escuta, `127.0.0.1` por padrão. A variável
 `MAROLA_CHAT_TOKEN_FILE` aponta para o arquivo do token. A variável `MAROLA_LOCAL_LLM_MODEL` escolhe
 o modelo. Sem o arquivo de token, o servidor mantém o comportamento do MIP-0033 e aceita apenas
-`localhost`.
+`localhost`. A rota `/ask` passa a receber `question` e `lang`, devolve cada fonte com `title` e
+`url` e interrompe o modelo depois de 18 s, antes dos 20 s do site.
 
 **O modelo.** Um `Modelfile` no marola-ml cria o modelo no Ollama a partir do GGUF publicado. A
 temperatura é 0,2. A janela de contexto é 4 096 tokens. O limite de geração é 220 tokens. O
@@ -247,21 +251,29 @@ controle de acesso.
 
 ## Os limites
 
-Os limites têm três escalas. A escala por IP protege contra uma pessoa. A escala por sessão protege
-contra abas. A escala global protege a máquina.
+Os limites protegem contra uma pessoa, contra abas abertas e contra a sobrecarga da máquina.
 
 **Tabela 4 — Limites da versão 1.**
 
-| Escala | Janela e limite | Resposta |
-|---|---|---|
-| IP | 6 perguntas em 10 min; 40 em 24 h | `429` com `Retry-After` |
-| sessão | 2 perguntas por minuto; 20 em 24 h | `429` |
-| global | 2 pedidos simultâneos; 120 por hora; 600 em 24 h | fila curta e depois `503` |
+| O que | Limite |
+|---|---|
+| perguntas por visitante (endereço do cliente) | 6 em 10 min; 30 por dia |
+| perguntas no total | 10 por minuto; 200 por dia |
+| pedidos simultâneos | 1 por visitante; no total, 1 em resposta e 3 na fila |
+| tamanho da pergunta | 500 caracteres |
+| corpo do pedido | 4 KB |
+| tamanho da resposta | 220 tokens |
+| tempo máximo | aplicativo 18 s; site 20 s |
 
-Um segundo pedido concorrente na mesma sessão recebe `429`. O cookie de sessão é o mesmo em todas as
-abas. Por isso, dez abas abertas produzem um fluxo, não dez. O Ollama processa um pedido por vez,
-com `OLLAMA_NUM_PARALLEL=1` e `OLLAMA_MAX_LOADED_MODELS=1`. A fila do Ollama nunca deve encher,
-porque o limite global é menor que a fila padrão de 512 pedidos [@ollamaFAQ].
+O excesso de um limite de taxa ou de simultaneidade recebe `429` com `Retry-After`. A fila cheia
+recebe `503` com `Retry-After`. São valores iniciais para um servidor pequeno, não uma norma, e
+ficam na configuração do site. Os contadores ficam na memória; reiniciar o servidor zera os
+contadores.
+
+O cookie de sessão é o mesmo em todas as abas. Por isso, dez abas abertas produzem um fluxo, não
+dez. O Ollama processa um pedido por vez, com `OLLAMA_NUM_PARALLEL=1` e
+`OLLAMA_MAX_LOADED_MODELS=1`. A fila do site é menor que a fila padrão de 512 pedidos do Ollama
+[@ollamaFAQ].
 
 ```{=latex}
 \newpage
@@ -291,7 +303,7 @@ audiência e não sai para terceiros.
 
 ## Distilação e raspagem
 
-A distilação não é impossível. Um modelo de 2 bilhões de parâmetros, treinado em dados públicos, não
+A distilação não é impossível. Um modelo pequeno como este, treinado em dados públicos, não
 tem segredo a proteger. Os controles são econômicos e contratuais. A caixa limita o volume. A caixa
 não tem endpoint em lote. A caixa não tem chave de API. O `robots.txt` veda `/api/`. Os termos vedam
 a raspagem e o treino com as respostas. O registro detecta o padrão de muitas sessões com o mesmo
@@ -303,7 +315,8 @@ valor da caixa está na conveniência, não no sigilo.
 
 ## A guarda determinística
 
-A guarda é léxica. Ela recusa uma resposta que introduza uma sequência de dígitos ausente dos
+A guarda roda no aplicativo, porque só ele tem o texto dos trechos; o site recebe apenas títulos e
+endereços. A guarda é léxica. Ela recusa uma resposta que introduza uma sequência de dígitos ausente dos
 trechos recuperados. A exceção são os números de emergência que o rodapé acrescenta. A guarda é
 grosseira de propósito. Uma recusa falsa custa uma nova pergunta. Uma aceitação falsa pode custar
 uma decisão errada no mar.
@@ -363,8 +376,8 @@ medido na etapa 2. Se a medição passar de 10 s, o desenho considera transmitir
 8787. Uma segunda máquina da rede privada, sem a tag do site, também precisa ser recusada. Um teste
 com `curl` e `Origin` de outro domínio precisa receber `403`.
 
-**Testes nomeados.** No servidor do site: `ChatSpec`, `ChatStoreSpec` e `ChatGuardSpec`. No
-aplicativo: `ChatServerSpec`. No widget: o fluxo do `webapp-testing`, nos dois idiomas.
+**Testes nomeados.** No servidor do site: `ChatSpec` e `ChatStoreSpec`. No
+aplicativo: `ChatServerSpec` e `ChatGuardSpec`. No widget: o fluxo do `webapp-testing`, nos dois idiomas.
 
 # Limitações
 
@@ -394,8 +407,8 @@ recusa números e endereços que não estejam nos trechos. A rede privada, o tok
 sessão contêm o abuso. O registro em SQLite guarda cada turno, com o IP em hash e retenção de 90
 dias.
 
-A versão 1 é deliberadamente pequena. O corpus tem cerca de 60 trechos. O modelo tem 2,44 bilhões de
-parâmetros. O índice é uma varredura de cosseno. A versão 1.1 troca o índice pelo Lucene do MIP-0055
+A versão 1 é deliberadamente pequena. O corpus tem cerca de 60 trechos. O tamanho do modelo ainda será
+escolhido. O índice é uma varredura de cosseno. A versão 1.1 troca o índice pelo Lucene do MIP-0055
 sem trocar o contrato. A versão 2 pode transmitir a resposta em fluxo e migrar a unidade para o
 NixOS.
 

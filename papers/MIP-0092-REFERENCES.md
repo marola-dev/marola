@@ -12,6 +12,11 @@ repeat the check.
 | marolaSite | verified | github.com/marola-dev/marola-site at main | `App.hs`, `RateLimit.hs`, `Csp.hs`, `Security.hs`, `docs/5-hosting.md` |
 | ollamaFAQ | verified | docs.ollama.com/faq | binding 127.0.0.1:11434, `OLLAMA_ORIGINS`, `OLLAMA_NUM_PARALLEL`, `OLLAMA_MAX_QUEUE` 512, `OLLAMA_KEEP_ALIVE`, `num_ctx` 4096 |
 
+## Checked on 2026-12-28
+
+- `huggingface.co/h0ffmann/marola-gpt`: the card is marola-gpt 0.3.0, a LoRA adapter (7 348 224
+  trainable parameters) on `unsloth/Muse-Glimmer-1.5-30B-unsloth-bnb-4bit`; no GGUF among the files.
+
 ## Not checked
 
 - The answer quality of marola-gpt 0.1.0: no GGUF is published, so no run exists.
