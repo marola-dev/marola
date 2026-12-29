@@ -114,9 +114,10 @@ A arquitetura tem três saltos e três fronteiras. A Tabela 1 mostra o caminho.
 | 3 | aplicativo, piabrota3 | Ollama, piabrota3 | `127.0.0.1` |
 
 O navegador nunca chama a máquina do modelo. O servidor do site é a única superfície pública. O
-aplicativo é a única peça que guarda o token. A máquina do modelo não tem porta aberta na internet.
+servidor do site e o aplicativo são as duas únicas peças que guardam o token. A máquina do modelo não tem porta aberta na internet.
 
-**O servidor do site.** A rota `POST /api/chat` recebe um objeto JSON com a pergunta e o idioma. A
+**O servidor do site.** A rota `POST /api/chat` recebe um objeto JSON com a pergunta e o idioma (`lang`) e repassa os dois
+ao aplicativo. A
 rota responde com a resposta, a lista de fontes, o nome do modelo e o identificador do pedido. A
 lista de fontes vem do resultado da recuperação. O servidor não lê a lista de fontes do texto do
 modelo.
@@ -130,7 +131,8 @@ ser lido.
 variável `MAROLA_CHAT_BIND` fixa o endereço de escuta, `127.0.0.1` por padrão. A variável
 `MAROLA_CHAT_TOKEN_FILE` aponta para o arquivo do token. A variável `MAROLA_LOCAL_LLM_MODEL` escolhe
 o modelo. Sem o arquivo de token, o servidor mantém o comportamento do MIP-0033 e aceita apenas
-`localhost`.
+`localhost`. A rota `/ask` passa a receber `question` e `lang`, devolve cada fonte com `title` e
+`url` e interrompe o modelo depois de 18 s, antes dos 20 s do site.
 
 **O modelo.** Um `Modelfile` no marola-ml cria o modelo no Ollama a partir do GGUF publicado. A
 temperatura é 0,2. A janela de contexto é 4 096 tokens. O limite de geração é 220 tokens. O
@@ -247,21 +249,29 @@ controle de acesso.
 
 ## Os limites
 
-Os limites têm três escalas. A escala por IP protege contra uma pessoa. A escala por sessão protege
-contra abas. A escala global protege a máquina.
+Os limites protegem contra uma pessoa, contra abas abertas e contra a sobrecarga da máquina.
 
 **Tabela 4 — Limites da versão 1.**
 
-| Escala | Janela e limite | Resposta |
-|---|---|---|
-| IP | 6 perguntas em 10 min; 40 em 24 h | `429` com `Retry-After` |
-| sessão | 2 perguntas por minuto; 20 em 24 h | `429` |
-| global | 2 pedidos simultâneos; 120 por hora; 600 em 24 h | fila curta e depois `503` |
+| O que | Limite |
+|---|---|
+| perguntas por visitante (endereço do cliente) | 6 em 10 min; 30 por dia |
+| perguntas no total | 10 por minuto; 200 por dia |
+| pedidos simultâneos | 1 por visitante; no total, 1 em resposta e 3 na fila |
+| tamanho da pergunta | 500 caracteres |
+| corpo do pedido | 4 KB |
+| tamanho da resposta | 220 tokens |
+| tempo máximo | aplicativo 18 s; site 20 s |
 
-Um segundo pedido concorrente na mesma sessão recebe `429`. O cookie de sessão é o mesmo em todas as
-abas. Por isso, dez abas abertas produzem um fluxo, não dez. O Ollama processa um pedido por vez,
-com `OLLAMA_NUM_PARALLEL=1` e `OLLAMA_MAX_LOADED_MODELS=1`. A fila do Ollama nunca deve encher,
-porque o limite global é menor que a fila padrão de 512 pedidos [@ollamaFAQ].
+O excesso de um limite de taxa ou de simultaneidade recebe `429` com `Retry-After`. A fila cheia
+recebe `503` com `Retry-After`. São valores iniciais para um servidor pequeno, não uma norma, e
+ficam na configuração do site. Os contadores ficam na memória; reiniciar o servidor zera os
+contadores.
+
+O cookie de sessão é o mesmo em todas as abas. Por isso, dez abas abertas produzem um fluxo, não
+dez. O Ollama processa um pedido por vez, com `OLLAMA_NUM_PARALLEL=1` e
+`OLLAMA_MAX_LOADED_MODELS=1`. A fila do site é menor que a fila padrão de 512 pedidos do Ollama
+[@ollamaFAQ].
 
 ```{=latex}
 \newpage
@@ -303,7 +313,8 @@ valor da caixa está na conveniência, não no sigilo.
 
 ## A guarda determinística
 
-A guarda é léxica. Ela recusa uma resposta que introduza uma sequência de dígitos ausente dos
+A guarda roda no aplicativo, porque só ele tem o texto dos trechos; o site recebe apenas títulos e
+endereços. A guarda é léxica. Ela recusa uma resposta que introduza uma sequência de dígitos ausente dos
 trechos recuperados. A exceção são os números de emergência que o rodapé acrescenta. A guarda é
 grosseira de propósito. Uma recusa falsa custa uma nova pergunta. Uma aceitação falsa pode custar
 uma decisão errada no mar.
@@ -363,8 +374,8 @@ medido na etapa 2. Se a medição passar de 10 s, o desenho considera transmitir
 8787. Uma segunda máquina da rede privada, sem a tag do site, também precisa ser recusada. Um teste
 com `curl` e `Origin` de outro domínio precisa receber `403`.
 
-**Testes nomeados.** No servidor do site: `ChatSpec`, `ChatStoreSpec` e `ChatGuardSpec`. No
-aplicativo: `ChatServerSpec`. No widget: o fluxo do `webapp-testing`, nos dois idiomas.
+**Testes nomeados.** No servidor do site: `ChatSpec` e `ChatStoreSpec`. No
+aplicativo: `ChatServerSpec` e `ChatGuardSpec`. No widget: o fluxo do `webapp-testing`, nos dois idiomas.
 
 # Limitações
 
